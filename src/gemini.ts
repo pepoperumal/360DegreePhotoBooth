@@ -36,37 +36,24 @@ export async function generateOrbitVideo(
   onStatus: (message: string) => void,
   faceReference?: string,
 ): Promise<GeneratedVideo> {
-  // Omni accepts no more than three reference images of one person. Prefer
-  // angles that show facial features; the back view does not show the face.
   const originalFront = frames.find((frame) => frame.angle === 'Front')
-  const faceFrame: CapturedFrame | undefined = faceReference
-    ? { dataUrl: faceReference, capturedAt: originalFront?.capturedAt ?? Date.now(), angle: faceReference === originalFront?.dataUrl ? 'Front original photo' : 'Front face close-up' }
-    : undefined
-  const referenceFrames = [faceFrame, ...['Front', 'Right', 'Left'].map((angle) => frames.find((frame) => frame.angle === angle))]
+  const cameraFrames = ['Front', 'Right', 'Back', 'Left']
+    .map((angle) => frames.find((frame) => frame.angle === angle))
     .filter((frame): frame is CapturedFrame => Boolean(frame))
-  if (faceFrame) {
-    const frontIndex = referenceFrames.findIndex((frame) => frame.angle === 'Front')
-    if (frontIndex >= 0) referenceFrames.splice(frontIndex, 1)
-  }
-  for (const frame of frames) {
-    if (referenceFrames.length >= 3) break
-    if (!referenceFrames.includes(frame)) referenceFrames.push(frame)
-  }
-  referenceFrames.length = 3
+  const closeUp: CapturedFrame[] = faceReference && faceReference !== originalFront?.dataUrl
+    ? [{ dataUrl: faceReference, capturedAt: originalFront?.capturedAt ?? Date.now(), angle: 'Face close-up' }]
+    : []
+  const referenceFrames = [...closeUp, ...cameraFrames]
   const input = referenceFrames.map((frame) => ({
     type: 'image',
     data: frame.dataUrl.split(',')[1],
     mime_type: frame.dataUrl.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg',
   }))
 
-  const angleOrder = referenceFrames.map((frame) => frame.angle.toLowerCase()).join(', ')
-  // The images are passed in grid order; the text explains their roles.
   const prompt = [
-    `These ${referenceFrames.length} photographs show the same consenting adult from these angles in order: ${angleOrder}. They are references for one person's identity, clothing, held items, and room. The first photograph is the authoritative face reference.`,
-    'Make a 10-second, single-take 360-degree photobooth video. The PERSON stays in the same pose and position, facing one fixed direction. Only the CAMERA moves. Do not turn, spin, walk, or re-pose the person or move any held object.',
-    'The camera travels on a stabilized circular rail around the person at a fixed radius and height. Rotate clockwise at one uniform angular speed of 36 degrees per second for all 10 seconds, completing exactly one 360-degree revolution. Pass through Front, Right, Back, Left, and Front again without slowing at any angle. Every frame advances the camera forward by the same small amount. No dwell at the starting view, no easing in or out, no acceleration, deceleration, wobble, shake, stop, reverse, jump, cut, or repeated segment. Keep the subject centered while the background changes with continuous natural parallax.',
-    'Keep the camera at roughly the subject\'s eye height and keep the subject centered and similarly sized throughout. Use close, medium framing like a 360 photobooth: head and upper body prominent, with any held object fully visible. Keep the same lens feel, horizon, lighting, and room as the captured views. The background must change with physical parallax as the camera travels around the stationary person.',
-    'Preserve the facial structure, eyes, nose, mouth, skin tone, hairline, age, and distinctive features at every angle. Do not beautify, stylize, replace, or reinterpret the face. Preserve clothing, body proportions, every visible logo, brand mark, word, symbol, printed design, prop, furniture item, decoration, and background object from the supplied photographs. Keep their shapes, colors, positions, and counts consistent. Infer unseen angles conservatively. Do not add, remove, cover, rewrite, or redesign any existing logo, text, or object; do not invent new ones. Photorealistic, one continuous unbroken shot, no duplicate people.',
+    closeUp.length ? 'The first image is an optional face close-up for identity only. The following images show the same frozen scene from fixed cameras.' : '',
+    `These ${cameraFrames.length} camera photographs show one real person and one real room at the same frozen instant.`,
+    'Make a 10-second photorealistic bullet-time shot: time is completely stopped for the person and everything the person holds, while only the physical camera travels smoothly around the person in one complete 360-degree circle at a constant radius, height, and speed. Keep the person planted at the same point and facing the same fixed direction in the room for the entire video. The face, expression, hair, torso, shoulders, elbows, wrists, fingers, legs, feet, clothing, held objects, their tilt, logos, cables, and every other object are totally motionless relative to the room. Do not animate the person, shift the pose, rotate the body, turn the head, move a held object, or change its position. Only the changing viewpoint and background parallax show motion. One continuous camera take with no cuts, jumps, dissolves, ghost images, reversals, pauses, or moving objects. Preserve the photographic face and all original details.',
   ].join(' ')
   const requestInput = [
     ...input,
@@ -76,7 +63,7 @@ export async function generateOrbitVideo(
     },
   ]
 
-  onStatus(`Sending ${referenceFrames.length} angles to Gemini…`)
+  onStatus(`Sending ${cameraFrames.length} frozen-scene references to Gemini…`)
   const response = await checkedResponse(await fetch(`${API}/interactions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
@@ -84,7 +71,6 @@ export async function generateOrbitVideo(
       model,
       input: requestInput,
       response_format: { type: 'video', delivery: 'uri', aspect_ratio: '9:16', duration: '10s' },
-      generation_config: { video_config: { task: 'reference_to_video' } },
       background: false,
       stream: false,
       store: true,
@@ -113,7 +99,7 @@ export async function refineFaceVideo(
       previous_interaction_id: interactionId,
       input: [
         { type: 'image', data: faceReference.split(',')[1], mime_type: faceReference.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg' },
-        { type: 'text', text: 'Make the visible face match the person in this reference image more closely throughout the video. Keep the existing 10-second single-take camera path: Front at 0 seconds, Right at 2.5, Back at 5, Left at 7.5, and Front again at 10. The person stays stationary. Preserve the pose, clothing, room, lighting, logos, lettering, and all visible objects. Do not add, remove, redesign, or move any logo or object. Keep everything else the same.' },
+        { type: 'text', text: 'Make the visible face match the person in this reference image more closely throughout the video. Keep the existing single continuous camera circle. Freeze the person, pose, held objects, clothing, room, lighting, logos, lettering, and all visible objects in place. Only the camera moves. Keep everything else the same.' },
       ],
       response_format: { type: 'video', delivery: 'uri', aspect_ratio: '9:16', duration: '10s' },
       background: false,
@@ -142,7 +128,7 @@ export async function correctOrbitVideo(
       previous_interaction_id: interactionId,
       input: [
         { type: 'image', data: faceReference.split(',')[1], mime_type: faceReference.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg' },
-        { type: 'text', text: 'Correct only the camera motion. Make this one continuous 10-second clockwise orbit around the stationary person at constant camera height, radius, and speed. At 0 seconds show Front, at 2.5 seconds Right, at 5 seconds Back, at 7.5 seconds Left, and at 10 seconds Front again. Complete one entire 360-degree revolution without a pause, reverse, cut, or jump. Keep the same face as the reference image. Keep the pose, held objects, clothing, logos, lettering, room, lighting, and all other details the same.' },
+        { type: 'text', text: 'Correct only the camera motion. Make one continuous 10-second clockwise circle around the person at constant camera height, radius, and speed. The camera alone moves through one full 360-degree revolution without a pause, reverse, cut, or jump. Freeze the person in the same position and pose, with the same face as the reference image. Keep held objects, clothing, logos, lettering, room, lighting, and all other details the same.' },
       ],
       response_format: { type: 'video', delivery: 'uri', aspect_ratio: '9:16', duration: '10s' },
       background: false,
