@@ -97,39 +97,6 @@ export async function generateOrbitVideo(
   return { blob: await downloadVideo(interaction, apiKey, onStatus), interactionId: interaction.id }
 }
 
-export async function generateOrbitSegment(
-  start: CapturedFrame,
-  end: CapturedFrame,
-  model: string,
-  apiKey: string,
-  onStatus: (message: string) => void,
-): Promise<Blob> {
-  const image = (frame: CapturedFrame) => ({
-    type: 'image',
-    data: frame.dataUrl.split(',')[1],
-    mime_type: frame.dataUrl.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg',
-  })
-  const response = await checkedResponse(await fetch(`${API}/interactions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify({
-      model,
-      input: [
-        image(start),
-        image(end),
-        { type: 'text', text: `The first photo is the ${start.angle} camera view and the second photo is the ${end.angle} camera view of the same stationary person. Make a single continuous 3-second clockwise camera move of exactly 90 degrees from the first view to the second. Begin in the first view and end in the second view. The camera moves around the person at constant height and distance; the person does not turn, move, or change pose. Keep the face, hairstyle, clothing, held items, logos, lettering, and room consistent with both photos. No reverse, pause, cut, jump, zoom, new object, or changed pose.` },
-      ],
-      response_format: { type: 'video', delivery: 'uri', aspect_ratio: '9:16', duration: '3s' },
-      background: false,
-      stream: false,
-      store: true,
-    }),
-  }))
-  const interaction = await response.json()
-  if (interaction.status === 'failed') throw new Error(interaction.error?.message ?? `${start.angle} to ${end.angle} transition failed.`)
-  return downloadVideo(interaction, apiKey, onStatus)
-}
-
 export async function refineFaceVideo(
   interactionId: string,
   faceReference: string,
