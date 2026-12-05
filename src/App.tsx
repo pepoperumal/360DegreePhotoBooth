@@ -4,7 +4,7 @@ import {
   Clapperboard, Film, LoaderCircle, Play, Settings2,
   Sparkles, Unplug, Video,
 } from 'lucide-react'
-import { correctOrbitVideo, generateOrbitVideo, refineFaceVideo, type CapturedFrame } from './gemini'
+import { generateOrbitVideo, type CapturedFrame } from './gemini'
 
 const ANGLES = [
   { name: 'Front', degree: '0°', number: '01' },
@@ -33,21 +33,12 @@ function App() {
   const [error, setError] = useState('')
   const [model, setModel] = useState(import.meta.env.VITE_VIDEO_MODEL || 'gemini-omni-1.2-flash')
   const [videoUrl, setVideoUrl] = useState('')
-  const [originalVideoUrl, setOriginalVideoUrl] = useState('')
-  const [interactionId, setInteractionId] = useState('')
   const videoExtension = 'mp4'
   const [capturedTime, setCapturedTime] = useState('')
-  const [faceReference, setFaceReference] = useState('')
-  const [faceSource, setFaceSource] = useState('')
-  const [faceZoom, setFaceZoom] = useState(1)
-  const [faceX, setFaceX] = useState(50)
-  const [faceY, setFaceY] = useState(30)
-  const [facePhotoLoading, setFacePhotoLoading] = useState(false)
   const streamsRef = useRef(emptyStreams())
   const mounted = useRef(false)
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([null, null, null, null])
   const videoUrlRef = useRef('')
-  const originalVideoUrlRef = useRef('')
   const liveCount = streams.filter(Boolean).length
   const capturedCount = frames.filter(Boolean).length
   const connected = liveCount >= MIN_CAMERAS
@@ -80,7 +71,6 @@ function App() {
       navigator.mediaDevices?.removeEventListener?.('devicechange', changed)
       streamsRef.current.forEach(stopStream)
       if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current)
-      if (originalVideoUrlRef.current) URL.revokeObjectURL(originalVideoUrlRef.current)
     }
   }, [])
 
@@ -91,48 +81,10 @@ function App() {
     })
   }, [streams])
 
-  useEffect(() => {
-    if (!faceSource) return
-    let cancelled = false
-    const image = new Image()
-    image.src = faceSource
-    void image.decode().then(() => {
-      if (cancelled) return
-      const size = Math.min(image.naturalWidth, image.naturalHeight) / faceZoom
-      const left = (image.naturalWidth - size) * faceX / 100
-      const top = (image.naturalHeight - size) * faceY / 100
-      const canvas = document.createElement('canvas')
-      canvas.width = 768
-      canvas.height = 768
-      canvas.getContext('2d')!.drawImage(image, left, top, size, size, 0, 0, 768, 768)
-      setFaceReference(canvas.toDataURL('image/jpeg', 0.94))
-    }).catch(() => { if (!cancelled) setError('Could not crop the face photo.') })
-    return () => { cancelled = true }
-  }, [faceSource, faceZoom, faceX, faceY])
-
-  function resetFacePhoto() {
-    setFaceSource('')
-    setFaceReference('')
-  }
-
-  function restoreFrontPhoto() {
-    setFaceSource('')
-    setFaceReference(frames[0]?.dataUrl ?? '')
-  }
-
-  function adjustFaceCrop(update: () => void) {
-    setFaceReference('')
-    update()
-  }
-
   function clearVideo() {
     if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current)
-    if (originalVideoUrlRef.current) URL.revokeObjectURL(originalVideoUrlRef.current)
     videoUrlRef.current = ''
-    originalVideoUrlRef.current = ''
     setVideoUrl('')
-    setOriginalVideoUrl('')
-    setInteractionId('')
   }
 
   function disconnect() {
@@ -216,7 +168,6 @@ function App() {
       setStreams(live)
       setAssignments(selected)
       setFrames(emptyFrames())
-      resetFacePhoto()
       clearVideo()
       setStatus(`${used.size} cameras live · ready to capture`)
     } catch (cause) {
@@ -238,7 +189,6 @@ function App() {
     if (streamsRef.current.some(Boolean)) disconnect()
     setAssignments((current) => current.map((value, position) => position === index ? deviceId : value))
     setFrames(emptyFrames())
-    resetFacePhoto()
     clearVideo()
     setError('')
   }
@@ -261,8 +211,6 @@ function App() {
         return { dataUrl: index === 0 ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.96), capturedAt, angle: ANGLES[index].name }
       })
       setFrames(next)
-      setFaceSource('')
-      setFaceReference(next[0]?.dataUrl ?? '')
       clearVideo()
       setCapturedTime(new Date(capturedAt).toLocaleTimeString())
       setStatus(`${liveCount} angles captured · review and generate`)
@@ -271,97 +219,22 @@ function App() {
     }
   }
 
-  function captureFacePhoto() {
-    setError('')
-    const video = videoRefs.current[0]
-    if (!streams[0] || !video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-      setError('The Front camera is not ready for a face close-up.')
-      return
-    }
-    const canvas = document.createElement('canvas')
-    const scale = Math.min(1, 1536 / video.videoWidth)
-    canvas.width = Math.round(video.videoWidth * scale)
-    canvas.height = Math.round(video.videoHeight * scale)
-    canvas.getContext('2d')!.drawImage(video, 0, 0, canvas.width, canvas.height)
-    setFaceZoom(2.5)
-    setFaceX(50)
-    setFaceY(30)
-    setFaceReference('')
-    setFaceSource(canvas.toDataURL('image/jpeg', 0.95))
-    setStatus('Face close-up added as the primary identity reference')
-  }
-
-  async function loadFacePhoto(file: File | undefined) {
-    if (!file) return
-    setError('')
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10_000_000) {
-      setError('Choose a JPEG, PNG, or WebP face photo under 10 MB.')
-      return
-    }
-    setFacePhotoLoading(true)
-    const objectUrl = URL.createObjectURL(file)
-    try {
-      const image = new Image()
-      image.src = objectUrl
-      await image.decode()
-      const canvas = document.createElement('canvas')
-      const scale = Math.min(1, 1536 / Math.max(image.naturalWidth, image.naturalHeight))
-      canvas.width = Math.round(image.naturalWidth * scale)
-      canvas.height = Math.round(image.naturalHeight * scale)
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
-      setFaceZoom(1)
-      setFaceX(50)
-      setFaceY(30)
-      setFaceReference('')
-      setFaceSource(canvas.toDataURL('image/jpeg', 0.95))
-      setStatus('Face close-up added as the primary identity reference')
-    } catch {
-      setError('Could not read that face photo. Try a JPEG or PNG image.')
-    } finally {
-      URL.revokeObjectURL(objectUrl)
-      setFacePhotoLoading(false)
-    }
-  }
-
   async function generate() {
-    if (!captured || !apiKey || !model.trim() || facePhotoLoading || (faceSource && !faceReference)) return
+    if (!captured || !apiKey || !model.trim()) return
     setGenerating(true)
     setError('')
     clearVideo()
     setStatus('Preparing your video…')
     try {
       const selectedFrames = frames.filter((frame): frame is CapturedFrame => frame !== null)
-      const { blob, interactionId: nextInteractionId } = await generateOrbitVideo(selectedFrames, model.trim(), apiKey, setStatus, faceReference || undefined)
+      const { blob } = await generateOrbitVideo(selectedFrames, model.trim(), apiKey, setStatus)
       const url = URL.createObjectURL(blob)
       videoUrlRef.current = url
       setVideoUrl(url)
-      setInteractionId(nextInteractionId)
       setStatus('Your continuous 360 orbit video is ready')
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Video generation failed.')
       setStatus('Generation stopped')
-    } finally {
-      setGenerating(false)
-    }
-  }
-
-  async function editVideo(kind: 'face' | 'orbit') {
-    if (!interactionId || !faceReference || !videoUrl || originalVideoUrl || !apiKey) return
-    setGenerating(true)
-    setError('')
-    try {
-      const refined = kind === 'face'
-        ? await refineFaceVideo(interactionId, faceReference, model.trim(), apiKey, setStatus)
-        : await correctOrbitVideo(interactionId, faceReference, model.trim(), apiKey, setStatus)
-      const nextUrl = URL.createObjectURL(refined.blob)
-      originalVideoUrlRef.current = videoUrl
-      setOriginalVideoUrl(videoUrl)
-      videoUrlRef.current = nextUrl
-      setVideoUrl(nextUrl)
-      setInteractionId(refined.interactionId)
-      setStatus(`${kind === 'face' ? 'Face refinement' : 'Orbit correction'} is ready. Compare it with the original.`)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Video edit failed.')
     } finally {
       setGenerating(false)
     }
@@ -417,10 +290,9 @@ function App() {
 
         <section className="generation-section">
           <div className="generation-header"><div><div className="section-kicker">03 / THE RESULT</div><h2>Make it move<span className="title-spark">✳</span></h2><p>Create a continuous AI orbit from the camera views. Gemini generates new frames and may change the face, pose, position, logos, or objects.</p></div><div className="generation-symbol"><Clapperboard size={30} strokeWidth={1.4} /></div></div>
-          {captured && <div className="face-reference"><div><strong>Front face reference (automatic)</strong><p>The saved Front camera photo is selected automatically with your four-angle capture. Gemini receives that original photo unchanged. For more facial detail, you can optionally take a closer photo or upload one.</p><div className="face-reference-actions"><button type="button" className="button button-outline" onClick={captureFacePhoto} disabled={!streams[0] || generating || facePhotoLoading}>Take optional close-up</button><label className="face-upload" htmlFor="face-photo">Choose face photo</label><input id="face-photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void loadFacePhoto(event.target.files?.[0]); event.target.value = '' }} disabled={generating || facePhotoLoading} />{faceSource && <button type="button" className="face-remove" onClick={restoreFrontPhoto} disabled={generating}>Use original Front photo</button>}</div>{faceSource && <div className="face-crop-controls"><label>Zoom <input type="range" min="1" max="6" step="0.1" value={faceZoom} onChange={(event) => adjustFaceCrop(() => setFaceZoom(Number(event.target.value)))} disabled={generating} /></label><label>Left / right <input type="range" min="0" max="100" value={faceX} onChange={(event) => adjustFaceCrop(() => setFaceX(Number(event.target.value)))} disabled={generating} /></label><label>Up / down <input type="range" min="0" max="100" value={faceY} onChange={(event) => adjustFaceCrop(() => setFaceY(Number(event.target.value)))} disabled={generating} /></label></div>}<small>{faceSource ? 'The cropped preview is what Gemini receives.' : 'The full original Front photo is what Gemini receives; no crop is applied.'}</small></div>{faceReference && <img className={faceSource ? '' : 'is-original'} src={faceReference} alt={faceSource ? 'Optional cropped face reference' : 'Original Front camera reference'} />}</div>}
           <div className="generation-body"><div className="model-control"><label htmlFor="model"><Settings2 size={15} /> VIDEO MODEL</label><input id="model" value={model} onChange={(event) => setModel(event.target.value)} placeholder="gemini-omni-1.2-flash" spellCheck={false} disabled={generating} /><small>Enter the model ID you want to use. Default: Gemini Omni 1.2 Flash.</small></div><div className="key-status"><div className={`key-icon ${apiKey ? 'ready' : ''}`}>{apiKey ? <Check size={17} /> : <CircleAlert size={17} />}</div><div><strong>{apiKey ? 'API key present' : 'API key needed'}</strong><span>{apiKey ? 'Gemini checks this key when you generate' : 'Add VITE_GEMINI_API_KEY to your .env file'}</span></div></div></div>
-          <div className="generate-actions"><button className="button button-generate" onClick={generate} disabled={!captured || !apiKey || !model.trim() || facePhotoLoading || (faceSource && !faceReference) || generating}>{generating ? <LoaderCircle className="spin" size={19} /> : <Sparkles size={19} />}{generating ? 'Creating your video…' : 'Generate continuous 360 orbit'}<span className="button-arrow">↗</span></button><span>One Gemini request; generation may take a few minutes.</span></div>
-          {videoUrl && <div className="result"><div className="result-title"><div><span className="result-dot" /> YOUR VIDEO IS READY</div><a className="download-link" href={videoUrl} download={`orbit-video.${videoExtension}`}><ArrowDownToLine size={16} /> Download {videoExtension.toUpperCase()}</a></div><div className="video-wrap"><video src={videoUrl} controls playsInline /><div className="video-side"><div className="video-side-icon"><Play size={20} fill="currentColor" /></div><h3>A moment<br />from every side.</h3><p>Gemini generated one continuous orbit from your camera references.</p><div className="video-side-footer"><Film size={15} /> AI ORBIT / {videoExtension.toUpperCase()}</div></div></div><div className="face-review"><img className={faceSource ? '' : 'is-original'} src={faceReference || frames[0]?.dataUrl} alt="Original face for comparison" /><div><strong>Compare the face with your source photo</strong><p>Check that the person and held objects stay in one fixed pose while only the camera completes the circle.</p>{interactionId && faceReference && !originalVideoUrl && <div className="result-edit-actions"><button type="button" className="button button-outline" onClick={() => editVideo('orbit')} disabled={generating}>Correct full 360 orbit</button><button type="button" className="button button-outline" onClick={() => editVideo('face')} disabled={generating}>Refine face</button></div>}{originalVideoUrl && <a className="download-link" href={originalVideoUrl} download="orbit-before-refinement.mp4">Download the first version</a>}<small>Each correction sends another video request to Gemini and may incur an additional charge.</small></div></div></div>}
+          <div className="generate-actions"><button className="button button-generate" onClick={generate} disabled={!captured || !apiKey || !model.trim() || generating}>{generating ? <LoaderCircle className="spin" size={19} /> : <Sparkles size={19} />}{generating ? 'Creating your video…' : 'Generate continuous 360 orbit'}<span className="button-arrow">↗</span></button><span>One Gemini request; generation may take a few minutes.</span></div>
+          {videoUrl && <div className="result"><div className="result-title"><div><span className="result-dot" /> YOUR VIDEO IS READY</div><a className="download-link" href={videoUrl} download={`orbit-video.${videoExtension}`}><ArrowDownToLine size={16} /> Download {videoExtension.toUpperCase()}</a></div><div className="video-wrap"><video src={videoUrl} controls playsInline /><div className="video-side"><div className="video-side-icon"><Play size={20} fill="currentColor" /></div><h3>A moment<br />from every side.</h3><p>Gemini generated one continuous orbit from your camera references.</p><div className="video-side-footer"><Film size={15} /> AI ORBIT / {videoExtension.toUpperCase()}</div></div></div></div>}
         </section>
 
         {(status || error) && <div className={`status-toast ${error ? 'status-error' : ''}`} role={error ? 'alert' : 'status'}>{error ? <CircleAlert size={17} /> : generating || busy ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}{error || status}</div>}
