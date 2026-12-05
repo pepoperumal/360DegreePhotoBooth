@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Aperture, ArrowDownToLine, Camera, Check, CircleAlert, CircleHelp,
   Clapperboard, Film, LoaderCircle, Play, Settings2,
-  Sparkles, Unplug, Video,
+  Sparkles, Timer, Unplug, Video,
 } from 'lucide-react'
 import { generateOrbitVideo, type CapturedFrame } from './gemini'
 
@@ -35,6 +35,9 @@ function App() {
   const [videoUrl, setVideoUrl] = useState('')
   const videoExtension = 'mp4'
   const [capturedTime, setCapturedTime] = useState('')
+  const [delaySeconds, setDelaySeconds] = useState('5')
+  const [countdown, setCountdown] = useState<number | null>(null)
+  const countdownTimer = useRef<number | null>(null)
   const streamsRef = useRef(emptyStreams())
   const mounted = useRef(false)
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([null, null, null, null])
@@ -70,6 +73,7 @@ function App() {
       mounted.current = false
       navigator.mediaDevices?.removeEventListener?.('devicechange', changed)
       streamsRef.current.forEach(stopStream)
+      if (countdownTimer.current !== null) window.clearInterval(countdownTimer.current)
       if (videoUrlRef.current) URL.revokeObjectURL(videoUrlRef.current)
     }
   }, [])
@@ -88,6 +92,7 @@ function App() {
   }
 
   function disconnect() {
+    cancelTimedCapture(false)
     streamsRef.current.forEach(stopStream)
     streamsRef.current = emptyStreams()
     setStreams(streamsRef.current)
@@ -95,6 +100,7 @@ function App() {
   }
 
   async function connect() {
+    cancelTimedCapture(false)
     setError('')
     setBusy(true)
     setStatus('Requesting camera access…')
@@ -186,6 +192,7 @@ function App() {
   }
 
   function selectCamera(index: number, deviceId: string) {
+    cancelTimedCapture(false)
     if (streamsRef.current.some(Boolean)) disconnect()
     setAssignments((current) => current.map((value, position) => position === index ? deviceId : value))
     setFrames(emptyFrames())
@@ -217,6 +224,35 @@ function App() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Capture failed.')
     }
+  }
+
+  function cancelTimedCapture(announce = true) {
+    if (countdownTimer.current !== null) window.clearInterval(countdownTimer.current)
+    countdownTimer.current = null
+    setCountdown(null)
+    if (announce) setStatus('Timed capture canceled')
+  }
+
+  function startTimedCapture() {
+    const seconds = Number(delaySeconds)
+    if (!Number.isSafeInteger(seconds) || seconds < 1) {
+      setError('Enter a whole number of seconds greater than zero.')
+      return
+    }
+    if (!connected || busy || generating || countdownTimer.current !== null) return
+    setError('')
+    setCountdown(seconds)
+    setStatus(`Capturing all four cameras in ${seconds} second${seconds === 1 ? '' : 's'}...`)
+    const deadline = Date.now() + seconds * 1000
+    countdownTimer.current = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+      if (remaining === 0) {
+        cancelTimedCapture(false)
+        capture()
+      } else {
+        setCountdown(remaining)
+      }
+    }, 100)
   }
 
   async function generate() {
@@ -282,7 +318,8 @@ function App() {
         </section>
 
         <section className="workspace capture-workspace">
-          <div className="section-heading"><div><div className="section-kicker">02 / THE MOMENT</div><h2>Capture your angles</h2><p>One click grabs the current frame from every live camera.</p></div><button className="button button-primary" onClick={capture} disabled={!connected || busy || generating}><Aperture size={18} />{captured ? `Retake ${capturedCount} photos` : `Capture ${liveCount || '3–4'} photos`}</button></div>
+          <div className="section-heading"><div><div className="section-kicker">02 / THE MOMENT</div><h2>Capture your angles</h2><p>Take all four photos now or give yourself time to get into position.</p></div><div className="capture-controls"><button className="button button-primary" onClick={capture} disabled={!connected || busy || generating || countdown !== null}><Aperture size={18} />{captured ? 'Retake now' : 'Capture now'}</button><div className="timer-controls"><label htmlFor="capture-delay">Delay</label><input id="capture-delay" type="number" min="1" step="1" value={delaySeconds} onChange={(event) => setDelaySeconds(event.target.value)} disabled={countdown !== null} aria-label="Capture delay in seconds" /><span>sec</span><button className="button button-outline" onClick={countdown !== null ? () => cancelTimedCapture() : startTimedCapture} disabled={!connected || busy || generating}><Timer size={17} />{countdown !== null ? 'Cancel timer' : 'Capture with timer'}</button></div></div></div>
+          {countdown !== null && <div className="countdown-banner" role="status" aria-live="polite"><strong>{countdown}</strong><span>Get ready. All four cameras will capture together.</span></div>}
           <div className="capture-grid">{ANGLES.map((angle, index) => <div className={`capture-tile ${frames[index] ? 'has-frame' : ''}`} key={angle.name}>{frames[index] ? <img src={frames[index]!.dataUrl} alt={`${angle.name} angle captured`} /> : <div className="capture-placeholder"><span className="capture-crosshair">+</span><span>{connected && !streams[index] ? 'ANGLE NOT ASSIGNED' : 'AWAITING CAPTURE'}</span></div>}<div className="capture-bottom"><span>{angle.number} / {angle.name.toUpperCase()}</span>{frames[index] ? <Check size={16} /> : <span>—</span>}</div></div>)}</div>
           {captured && <div className="captured-note"><Check size={15} />Captured together at {capturedTime}. Review the images before generating.</div>}
           {captured && <div className="source-downloads"><span>Save the original views for comparison:</span>{frames.map((frame, index) => frame && <a key={ANGLES[index].name} href={frame.dataUrl} download={`orbit-${ANGLES[index].name.toLowerCase()}.${index === 0 ? 'png' : 'jpg'}`}>{ANGLES[index].name} {index === 0 ? 'PNG' : 'JPG'}</a>)}</div>}
@@ -291,7 +328,7 @@ function App() {
         <section className="generation-section">
           <div className="generation-header"><div><div className="section-kicker">03 / THE RESULT</div><h2>Make it move<span className="title-spark">✳</span></h2><p>Create a continuous AI orbit from the camera views. Gemini generates new frames and may change the face, pose, position, logos, or objects.</p></div><div className="generation-symbol"><Clapperboard size={30} strokeWidth={1.4} /></div></div>
           <div className="generation-body"><div className="model-control"><label htmlFor="model"><Settings2 size={15} /> VIDEO MODEL</label><input id="model" value={model} onChange={(event) => setModel(event.target.value)} placeholder="gemini-omni-1.2-flash" spellCheck={false} disabled={generating} /><small>Enter the model ID you want to use. Default: Gemini Omni 1.2 Flash.</small></div><div className="key-status"><div className={`key-icon ${apiKey ? 'ready' : ''}`}>{apiKey ? <Check size={17} /> : <CircleAlert size={17} />}</div><div><strong>{apiKey ? 'API key present' : 'API key needed'}</strong><span>{apiKey ? 'Gemini checks this key when you generate' : 'Add VITE_GEMINI_API_KEY to your .env file'}</span></div></div></div>
-          <div className="generate-actions"><button className="button button-generate" onClick={generate} disabled={!captured || !apiKey || !model.trim() || generating}>{generating ? <LoaderCircle className="spin" size={19} /> : <Sparkles size={19} />}{generating ? 'Creating your video…' : 'Generate continuous 360 orbit'}<span className="button-arrow">↗</span></button><span>One Gemini request; generation may take a few minutes.</span></div>
+          <div className="generate-actions"><button className="button button-generate" onClick={generate} disabled={!captured || !apiKey || !model.trim() || generating || countdown !== null}>{generating ? <LoaderCircle className="spin" size={19} /> : <Sparkles size={19} />}{generating ? 'Creating your video…' : 'Generate continuous 360 orbit'}<span className="button-arrow">↗</span></button><span>One Gemini request; generation may take a few minutes.</span></div>
           {videoUrl && <div className="result"><div className="result-title"><div><span className="result-dot" /> YOUR VIDEO IS READY</div><a className="download-link" href={videoUrl} download={`orbit-video.${videoExtension}`}><ArrowDownToLine size={16} /> Download {videoExtension.toUpperCase()}</a></div><div className="video-wrap"><video src={videoUrl} controls playsInline /><div className="video-side"><div className="video-side-icon"><Play size={20} fill="currentColor" /></div><h3>A moment<br />from every side.</h3><p>Gemini generated one continuous orbit from your camera references.</p><div className="video-side-footer"><Film size={15} /> AI ORBIT / {videoExtension.toUpperCase()}</div></div></div></div>}
         </section>
 

@@ -5,3 +5,14 @@
 
 
 .source-downloads{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;font-size:11px;color:#77817a}.source-downloads a{border:1px solid #cbd9be;border-radius:5px;background:#fff;padding:6px 9px;color:#3b5c33;font-weight:700}.source-downloads a:hover{background:#edf5e6}
+
+.capture-controls{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}
+.timer-controls{display:flex;align-items:center;gap:8px;color:#67776a;font:600 12px 'Space Grotesk',sans-serif}
+.timer-controls input{width:68px;height:43px;padding:0 8px;border:1px solid #becab8;border-radius:6px;background:#fff;color:#26351e;text-align:center}
+.timer-controls input:disabled{opacity:.55}
+.timer-controls .button-outline{height:47px;margin-left:3px}
+.countdown-banner{display:flex;align-items:center;gap:14px;margin:-8px 0 20px;padding:13px 18px;border:1px solid #badf67;border-radius:8px;background:#eff9d9;color:#26351e}
+.countdown-banner strong{font:700 30px 'Space Grotesk',sans-serif;min-width:32px;text-align:center}
+.countdown-banner span{font-size:13px}
+@media(max-width:720px){.capture-controls{justify-content:flex-start}}
+@media(max-width:500px){.capture-controls{width:100%;align-items:stretch;flex-direction:column}.capture-controls>.button-primary{width:100%}.timer-controls{width:100%;flex-wrap:wrap}.timer-controls .button-outline{flex:1;margin-left:0}}
