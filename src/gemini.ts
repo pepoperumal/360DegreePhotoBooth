@@ -1,8 +1,9 @@
 export type CapturedFrame = { dataUrl: string; capturedAt: number; angle: string }
+export type RecordedAction = { blob: Blob; url: string; mimeType: string; recordedAt: number }
 
 const API = 'https://generativelanguage.googleapis.com/v1beta'
 
-export type GeneratedVideo = { blob: Blob; interactionId: string }
+export type GeneratedVideo = { blob: Blob; interactionId: string; smoothingWarning?: string }
 
 function outputVideo(interaction: any): { data?: string; uri?: string; mime_type?: string } | undefined {
   return interaction.steps?.flatMap((step: any) => step.content ?? [])
@@ -81,6 +82,92 @@ export async function generateOrbitVideo(
     throw new Error(interaction.error?.message ?? 'Video generation failed.')
   }
   return { blob: await downloadVideo(interaction, apiKey, onStatus), interactionId: interaction.id }
+}
+
+export async function generateActionOrbitVideo(
+  recording: RecordedAction,
+  frames: CapturedFrame[],
+  model: string,
+  apiKey: string,
+  onStatus: (message: string) => void,
+): Promise<GeneratedVideo> {
+  onStatus('Uploading the 10-second action recording...')
+  const upload = await fetch('/api/gemini-source', {
+    method: 'POST',
+    headers: { 'Content-Type': recording.mimeType },
+    body: recording.blob,
+  })
+  const source = await upload.json().catch(() => {
+    throw new Error('Could not read the source-video upload response. Restart the booth server.')
+  })
+  if (!upload.ok || typeof source.uri !== 'string') {
+    throw new Error(source.error || 'Could not upload the source video to Gemini.')
+  }
+
+  const ordered = ['Front', 'Right', 'Back', 'Left']
+    .map((angle) => frames.find((frame) => frame.angle === angle))
+    .filter((frame): frame is CapturedFrame => Boolean(frame))
+  const references = ordered.map((frame) => ({
+    type: 'image',
+    data: frame.dataUrl.split(',')[1],
+    mime_type: frame.dataUrl.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg',
+  }))
+  const prompt = `Generate a single continuous 10-second video using the four attached photos of the same person and room. The photos are ordered FRONT, RIGHT, BACK, LEFT. Use them to preserve the person’s appearance and the room from each side.
+
+The camera must complete exactly one smooth 360° orbit in this order: FRONT → RIGHT → BACK → LEFT → FRONT. RIGHT and LEFT refer to the viewpoints shown in the corresponding photos.
+
+CAMERA TIMING
+0.00 s — FRONT. Match the front reference angle.
+1.25 s — FRONT-RIGHT.
+2.50 s — RIGHT. Show the right-side profile.
+3.75 s — BACK-RIGHT.
+5.00 s — BACK. Show the person directly from behind.
+6.25 s — BACK-LEFT.
+7.50 s — LEFT. Show the left-side profile.
+8.75 s — FRONT-LEFT.
+10.00 s — FRONT. Return to the exact starting camera position and framing.
+
+Move the camera at a constant speed, distance, and height. Keep it aimed at the person’s torso with a fixed focal length. Pass smoothly through every angle in a single direction, with no pauses, reversals, zooms, or cuts.
+
+Anchor the person to the same spot on the floor and lock their facing direction to the original FRONT direction in the room for the entire shot, including the final frame. Keep their feet, hips, shoulders, and head facing that same fixed direction as the camera moves around them. Allow subtle natural movement in place, such as breathing, without any pivot, step, or turn toward the camera. At 5.00 s, show the back of their head and torso. From 7.50 s to 10.00 s, the camera alone travels from LEFT through FRONT-LEFT to FRONT. The person holds the same orientation through this final quarter. Their face comes into frontal view solely because the camera returns to its starting position.
+
+Preserve the person’s face, hair, clothing, logos, and any held objects. Keep the room and its objects fixed in place so the background perspective changes naturally as the camera moves.
+
+Show one full-frame camera view throughout. No split screen, grids, collages, panels, duplicate people, picture-in-picture, text, or overlays.`
+  onStatus('Generating a 360° orbit of the recorded action...')
+  const response = await checkedResponse(await fetch(`${API}/interactions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      model,
+      input: [...references, { type: 'video', uri: source.uri }, { type: 'text', text: prompt }],
+      response_format: { type: 'video', delivery: 'uri', aspect_ratio: '9:16', duration: '10s' },
+      background: false,
+      stream: false,
+      store: true,
+    }),
+  }))
+  const interaction = await response.json()
+  if (interaction.status === 'failed') {
+    throw new Error(interaction.error?.message ?? 'Action orbit generation failed.')
+  }
+  const original = await downloadVideo(interaction, apiKey, onStatus)
+  onStatus('Smoothing the camera orbit and loop...')
+  try {
+    const smoothed = await fetch('/api/smooth-orbit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'video/mp4' },
+      body: original,
+    })
+    if (!smoothed.ok) {
+      const result = await smoothed.json().catch(() => ({}))
+      throw new Error(result.error || `Smoothing failed (HTTP ${smoothed.status}).`)
+    }
+    return { blob: await smoothed.blob(), interactionId: interaction.id }
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : 'Unknown processing error.'
+    return { blob: original, interactionId: interaction.id, smoothingWarning: `The original generated video is available, but motion smoothing failed: ${detail}` }
+  }
 }
 
 export async function refineFaceVideo(

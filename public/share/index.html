@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Your 360° video</title>
+    <style>
+      *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#111a16;color:#f2f7e9;font-family:Arial,sans-serif;display:grid;place-items:center;padding:24px}
+      main{width:min(100%,540px);text-align:center}h1{font-size:clamp(28px,6vw,42px);margin:0 0 10px}p{color:#b6c5b3;line-height:1.5;margin:0 0 24px}
+      video{display:block;width:100%;max-height:70vh;background:#000;border-radius:12px;margin:0 auto 20px}
+      a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:8px;background:#d4f87f;color:#17221e;font-weight:700;text-decoration:none}
+      #message{color:#ffb5a3}
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Your 360° video</h1>
+      <p>Watch your video, then save a copy to your device.</p>
+      <video id="video" controls playsinline hidden></video>
+      <a id="download" hidden>Download video</a>
+      <p id="message" hidden>This video link is invalid.</p>
+    </main>
+    <script>
+      const raw = new URLSearchParams(location.search).get('video')
+      let url
+      try {
+        url = new URL(raw)
+        if (url.origin !== 'https://ozkbnimjuhaweigscdby.supabase.co' || !url.pathname.startsWith('/storage/v1/object/public/360-video/')) throw new Error('Invalid video URL')
+      } catch { url = null; document.getElementById('message').hidden = false }
+      if (url) {
+        const video = document.getElementById('video')
+        const download = document.getElementById('download')
+        video.src = url.toString()
+        video.hidden = false
+        url.searchParams.set('download', 'orbit-video.mp4')
+        download.href = url.toString()
+        download.hidden = false
+      }
+    </script>
+  </body>
+</html>
