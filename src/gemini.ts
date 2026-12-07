@@ -112,28 +112,32 @@ export async function generateActionOrbitVideo(
     data: frame.dataUrl.split(',')[1],
     mime_type: frame.dataUrl.startsWith('data:image/png;') ? 'image/png' : 'image/jpeg',
   }))
-  const prompt = `Generate a single continuous 10-second video using the four attached photos of the same person and room. The photos are ordered FRONT, RIGHT, BACK, LEFT. Use them to preserve the person’s appearance and the room from each side.
+  const prompt = `Generate one continuous 10-second video using the four attached photos of the same person and room. The photos are ordered FRONT, RIGHT, BACK, LEFT. Use them as visual references for the person and room. Generate every frame of the video, including the opening and closing frames.
 
-The camera must complete exactly one smooth 360° orbit in this order: FRONT → RIGHT → BACK → LEFT → FRONT. RIGHT and LEFT refer to the viewpoints shown in the corresponding photos.
+CAMERA ORBIT
+Complete exactly one smooth 360° orbit in this order:
+0.00 s — FRONT
+1.25 s — FRONT-RIGHT
+2.50 s — RIGHT
+3.75 s — BACK-RIGHT
+5.00 s — BACK
+6.25 s — BACK-LEFT
+7.50 s — LEFT
+8.75 s — FRONT-LEFT
+Final frame — FRONT
 
-CAMERA TIMING
-0.00 s — FRONT. Match the front reference angle.
-1.25 s — FRONT-RIGHT.
-2.50 s — RIGHT. Show the right-side profile.
-3.75 s — BACK-RIGHT.
-5.00 s — BACK. Show the person directly from behind.
-6.25 s — BACK-LEFT.
-7.50 s — LEFT. Show the left-side profile.
-8.75 s — FRONT-LEFT.
-10.00 s — FRONT. Return to the exact starting camera position and framing.
+Move the camera continuously in one direction at a constant speed, distance, height, and focal length. At 5.00 s, show the person directly from behind. From 7.50 s onward, visibly travel through LEFT and FRONT-LEFT before returning to FRONT. Reach FRONT on the final frame. No cuts, jumps, pauses, reversals, or zooms.
 
-Move the camera at a constant speed, distance, and height. Keep it aimed at the person’s torso with a fixed focal length. Pass smoothly through every angle in a single direction, with no pauses, reversals, zooms, or cuts.
+CENTER THE PERSON IN EVERY FRAME
+Keep the midpoint of the person’s torso on the vertical centerline of the frame throughout the entire orbit. Keep the person at a consistent size and vertical position, with consistent headroom and enough space for their gestures. Compose the opening shot with the person centered even if the FRONT reference photo places them off-center. Keep the camera aimed at their torso as it moves.
 
-Anchor the person to the same spot on the floor and lock their facing direction to the original FRONT direction in the room for the entire shot, including the final frame. Keep their feet, hips, shoulders, and head facing that same fixed direction as the camera moves around them. Allow subtle natural movement in place, such as breathing, without any pivot, step, or turn toward the camera. At 5.00 s, show the back of their head and torso. From 7.50 s to 10.00 s, the camera alone travels from LEFT through FRONT-LEFT to FRONT. The person holds the same orientation through this final quarter. Their face comes into frontal view solely because the camera returns to its starting position.
+KEEP THE PERSON FACING THE ORIGINAL DIRECTION
+The person stays planted in the same spot and faces the same fixed direction in the room from start to finish. Allow natural gestures in place. Their feet, hips, shoulders, and head never pivot to follow the camera, including during the final quarter. Their face comes back into view solely because the camera moves around to the front.
 
-Preserve the person’s face, hair, clothing, logos, and any held objects. Keep the room and its objects fixed in place so the background perspective changes naturally as the camera moves.
+GENERATE THE ENDING AS PART OF THE SAME SHOT
+Render the final front-facing frame as the next frame of the continuous orbit. Carry the person’s pose, expression, and ongoing gesture naturally from the preceding frame. Match the centered opening camera position and framing while preserving the continuous motion, lighting, and room perspective. Never insert, replay, freeze, or crossfade to the original FRONT photo or any raw capture. End as the camera completes the circle, with no static hold.
 
-Show one full-frame camera view throughout. No split screen, grids, collages, panels, duplicate people, picture-in-picture, text, or overlays.`
+Preserve the person’s face, hair, clothing, logos, and held objects. Keep the room and its objects fixed so the background perspective changes naturally as the camera moves. Show one full-frame view throughout, with no split screen, grids, duplicate people, text, or overlays.`
   onStatus('Generating a 360° orbit of the recorded action...')
   const response = await checkedResponse(await fetch(`${API}/interactions`, {
     method: 'POST',
