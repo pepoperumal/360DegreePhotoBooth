@@ -131,11 +131,15 @@ Move the camera continuously in one direction at a constant speed, distance, hei
 CENTER THE PERSON IN EVERY FRAME
 Keep the midpoint of the person’s torso on the vertical centerline of the frame throughout the entire orbit. Keep the person at a consistent size and vertical position, with consistent headroom and enough space for their gestures. Compose the opening shot with the person centered even if the FRONT reference photo places them off-center. Keep the camera aimed at their torso as it moves.
 
-KEEP THE PERSON FACING THE ORIGINAL DIRECTION
-The person stays planted in the same spot and faces the same fixed direction in the room from start to finish. Allow natural gestures in place. Their feet, hips, shoulders, and head never pivot to follow the camera, including during the final quarter. Their face comes back into view solely because the camera moves around to the front.
+KEEP THE PERSON’S POSE, GESTURE, AND FACING DIRECTION
+Use the FRONT photo as the reference for the person’s pose and gesture throughout the shot. Match their stance, weight distribution, head angle, gaze direction, facial expression, shoulder position, elbow bend, wrist angle, hand position, and visible finger placement. Preserve which hand is doing what. If the person is holding an object, keep it in the same hand, with the same grip and position relative to their body.
+
+Use the RIGHT, BACK, and LEFT photos to match the person’s appearance from those angles. If those photos show a different gesture or pose, carry the FRONT photo’s pose into those views. As the camera passes each side, the same pose should appear from a new viewpoint. A hand or object can naturally pass behind the body and reappear as the camera moves. Keep it in the same physical position while it is out of view.
+
+The person stays planted in the same spot and faces the same fixed direction in the room from start to finish. Allow subtle breathing while holding the referenced pose. Keep the feet, hips, shoulders, and head from pivoting to follow the camera, including during the final quarter. Their face comes back into view solely because the camera moves around to the front.
 
 GENERATE THE ENDING AS PART OF THE SAME SHOT
-Render the final front-facing frame as the next frame of the continuous orbit. Carry the person’s pose, expression, and ongoing gesture naturally from the preceding frame. Match the centered opening camera position and framing while preserving the continuous motion, lighting, and room perspective. Never insert, replay, freeze, or crossfade to the original FRONT photo or any raw capture. End as the camera completes the circle, with no static hold.
+Render the final front-facing frame as the next generated frame of the continuous orbit. Carry the same pose, expression, hand placement, and object grip forward from the preceding frame. Match the centered opening camera position and framing while preserving the continuous motion, lighting, and room perspective. Never insert, replay, freeze, or crossfade to the original FRONT photo or any raw capture. End as the camera completes the circle, with no static hold.
 
 Preserve the person’s face, hair, clothing, logos, and held objects. Keep the room and its objects fixed so the background perspective changes naturally as the camera moves. Show one full-frame view throughout, with no split screen, grids, duplicate people, text, or overlays.`
   onStatus('Generating a 360° orbit of the recorded action...')
